@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Optimizador de Portafolio</title>
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div class="max-w-5xl mx-auto p-6">
+    <h1 class="text-2xl font-bold mb-4">Optimizador de Portafolio</h1>
+
+    <!-- Config backend URL -->
+    <div class="mb-4">
+      <label class="block text-sm text-gray-600 mb-1">URL del Backend</label>
+      <input id="backendUrl" type="text" value="http://localhost:3000" class="w-full border rounded p-2" />
+    </div>
+
+    <!-- Capacidad -->
+    <div class="mb-4">
+      <label class="block text-sm text-gray-600 mb-1">Capacidad (presupuesto)</label>
+      <input id="capacidad" type="number" min="0" step="1" value="10000" class="w-full border rounded p-2" />
+    </div>
+
+    <!-- Proyectos -->
+    <div class="mb-4">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="font-semibold">Proyectos</h2>
+        <div class="flex gap-2">
+          <!-- Botones de casos -->
+          <button id="btnCase1" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded">Caso 1</button>
+          <button id="btnCase2" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded">Caso 2</button>
+          <button id="btnCase3" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded">Caso 3</button>
+          <!-- Agregar / Limpiar -->
+          <button id="addRow" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded">Agregar</button>
+          <button id="clearRows" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded">Limpiar</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full border bg-white" id="projTable">
+          <thead class="bg-gray-100">
+            <tr>
+              <th class="p-2 border">ID</th>
+              <th class="p-2 border">Costo (peso)</th>
+              <th class="p-2 border">Ganancia</th>
+              <th class="p-2 border">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="projBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Acciones -->
+    <div class="mb-6">
+      <button id="btnCalcular" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded">Calcular</button>
+    </div>
+
+    <!-- Resultados -->
+    <div id="resultCard" class="hidden border rounded-lg bg-white p-4 shadow">
+      <h3 class="text-lg font-semibold mb-3">Resultados</h3>
+      <div class="grid sm:grid-cols-3 gap-4 text-sm">
+        <div class="p-3 bg-gray-50 rounded">
+          <div class="text-gray-500">Seleccionados</div>
+          <div id="selList" class="font-medium">–</div>
+        </div>
+        <div class="p-3 bg-gray-50 rounded">
+          <div class="text-gray-500">Ganancia total</div>
+          <div id="gananciaTotal" class="font-medium">–</div>
+        </div>
+        <div class="p-3 bg-gray-50 rounded">
+          <div class="text-gray-500">Peso total</div>
+          <div id="pesoTotal" class="font-medium">–</div>
+        </div>
+      </div>
+
+      <div class="mt-4 overflow-x-auto">
+        <table class="min-w-full border bg-white">
+          <thead class="bg-gray-100">
+            <tr>
+              <th class="p-2 border">Proyecto</th>
+              <th class="p-2 border">Costo</th>
+              <th class="p-2 border">Ganancia</th>
+            </tr>
+          </thead>
+          <tbody id="selTable"></tbody>
+        </table>
+      </div>
+
+      <div class="mt-6">
+        <canvas id="chart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const projBody = document.getElementById('projBody');
+    const addRowBtn = document.getElementById('addRow');
+    const clearRowsBtn = document.getElementById('clearRows');
+    const calcularBtn = document.getElementById('btnCalcular');
+
+    const btnCase1 = document.getElementById('btnCase1');
+    const btnCase2 = document.getElementById('btnCase2');
+    const btnCase3 = document.getElementById('btnCase3');
+
+    function addRow(values = { nombre: '', peso: '', ganancia: '' }) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="border p-2"><input class="w-full border rounded p-1" placeholder="A" value="${values.nombre ?? ''}"></td>
+        <td class="border p-2"><input type="number" min="0" step="1" class="w-full border rounded p-1" placeholder="2000" value="${values.peso ?? ''}"></td>
+        <td class="border p-2"><input type="number" step="1" class="w-full border rounded p-1" placeholder="1500" value="${values.ganancia ?? ''}"></td>
+        <td class="border p-2 text-center">
+          <button class="text-red-600 underline">Eliminar</button>
+        </td>
+      `;
+      tr.querySelector('button').addEventListener('click', () => tr.remove());
+      projBody.appendChild(tr);
+    }
+
+    function clearRows() {
+      projBody.innerHTML = '';
+    }
+
+    // --- Casos predefinidos ---
+    const cases = {
+      1: {
+        capacidad: 10000,
+        objetos: [
+          { nombre: 'Fondo_A', peso: 2000, ganancia: 1500 },
+          { nombre: 'Fondo_B', peso: 4000, ganancia: 3500 },
+          { nombre: 'Fondo_C', peso: 5000, ganancia: 4000 },
+          { nombre: 'Fondo_D', peso: 3000, ganancia: 2500 },
+          { nombre: 'Fondo_E', peso: 1500, ganancia: 1800 }
+        ]
+      },
+      2: {
+        capacidad: 8000,
+        objetos: [
+          { 'nombre:': 'Acción_X', peso: 1000, ganancia: 800 },
+          { 'nombre:': 'Acción_Y', peso: 2500, ganancia: 2200 },
+          { 'nombre:': 'Acción_Z', peso: 3000, ganancia: 2800 },
+          { 'nombre:': 'Bono_P',   peso: 4000, ganancia: 3000 },
+          { 'nombre:': 'Bono_Q',   peso: 1500, ganancia: 1200 },
+        ]
+      },
+      3: {
+        capacidad: 5000,
+        objetos: [
+          { 'nombre:': 'Cripto_1',  peso: 500,  ganancia: 700  },
+          { 'nombre:': 'Cripto_2',  peso: 800,  ganancia: 1000 },
+          { 'nombre:': 'ETF_1',     peso: 1500, ganancia: 1300 },
+          { 'nombre:': 'ETF_2',     peso: 2000, ganancia: 1800 },
+          { 'nombre:': 'NFT_Alpha', peso: 3000, ganancia: 2500 },
+        ]
+      }
+    };
+
+    function loadCase(n) {
+      const data = cases[n];
+      if (!data) return;
+      document.getElementById('capacidad').value = data.capacidad;
+      clearRows();
+      data.objetos.forEach(o => {
+        const nombre = o.nombre ?? o['nombre:']; // soporta "nombre:" también
+        addRow({ nombre, peso: o.peso, ganancia: o.ganancia });
+      });
+    }
+
+    addRowBtn.addEventListener('click', () => addRow());
+    clearRowsBtn.addEventListener('click', clearRows);
+
+    btnCase1.addEventListener('click', () => loadCase(1));
+    btnCase2.addEventListener('click', () => loadCase(2));
+    btnCase3.addEventListener('click', () => loadCase(3));
+
+    let chart;
+
+    function buildPayload() {
+      const capacidad = parseInt(document.getElementById('capacidad').value, 10) || 0;
+      const objetos = [];
+      projBody.querySelectorAll('tr').forEach(tr => {
+        const tds = tr.querySelectorAll('td input');
+        const nombre = tds[0].value.trim();
+        const peso = parseInt(tds[1].value, 10);
+        const ganancia = parseInt(tds[2].value, 10);
+        if (nombre && Number.isInteger(peso) && Number.isInteger(ganancia)) {
+          objetos.push({ nombre, peso, ganancia });
+        }
+      });
+      return { capacidad, objetos };
+    }
+
+    function renderResult(result, objetos) {
+      const card = document.getElementById('resultCard');
+      const selList = document.getElementById('selList');
+      const gananciaTotal = document.getElementById('gananciaTotal');
+      const pesoTotal = document.getElementById('pesoTotal');
+      const selTable = document.getElementById('selTable');
+
+      card.classList.remove('hidden');
+      selList.textContent = result.seleccionados.join(', ') || '—';
+      gananciaTotal.textContent = result.ganancia_total;
+      pesoTotal.textContent = result.peso_total;
+
+      selTable.innerHTML = '';
+      const map = new Map(objetos.map(o => [o.nombre, o]));
+      result.seleccionados.forEach(n => {
+        const o = map.get(n);
+        if (!o) return;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="p-2 border">${o.nombre}</td>
+          <td class="p-2 border">${o.peso}</td>
+          <td class="p-2 border">${o.ganancia}</td>
+        `;
+        selTable.appendChild(tr);
+      });
+
+      const labels = objetos.map(o => o.nombre);
+      const costos = objetos.map(o => o.peso);
+      const ganancias = objetos.map(o => o.ganancia);
+
+      const ctx = document.getElementById('chart');
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Costo (peso)', data: costos },
+            { label: 'Ganancia', data: ganancias },
+          ]
+        },
+        options: {
+          responsive: true,
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    calcularBtn.addEventListener('click', async () => {
+      const payload = buildPayload();
+      const base = document.getElementById('backendUrl').value.trim() || 'http://localhost:3000';
+      try {
+        const res = await fetch(base + '/optimizar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error');
+        renderResult(data, payload.objetos);
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    });
+
+    // Cargar por defecto el Caso 1
+    loadCase(1);
+  </script>
+</body>
+</html>
